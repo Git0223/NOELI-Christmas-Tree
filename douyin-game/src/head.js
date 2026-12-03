@@ -12,6 +12,22 @@ import { createTouchControls } from './touch.js';
 import { createHud } from './hud.js';
 import { SCREEN } from './env.js';
 
+/* 真机调试时把全局错误打到控制台，方便定位黑屏 */
+try {
+  if (typeof tt.onError === 'function') {
+    tt.onError((res) => {
+      console.error('[global error]', res && (res.message || res));
+    });
+  }
+  if (typeof tt.onUnhandledRejection === 'function') {
+    tt.onUnhandledRejection((res) => {
+      console.error('[unhandled rejection]', res && (res.reason || res));
+    });
+  }
+} catch (e) {
+  /* ignore */
+}
+
 /* ------------------------------------------------------------------ */
 /*  Config                                                             */
 /* ------------------------------------------------------------------ */

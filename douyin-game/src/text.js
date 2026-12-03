@@ -32,7 +32,7 @@ export function loadFonts() {
     for (const candidate of candidates) {
       try {
         const family = tt.loadFont(candidate);
-        if (family) {
+        if (typeof family === 'string' && family) {
           FONT_FAMILIES[key].push(family);
           break;
         }
@@ -87,7 +87,7 @@ function rasterizeChar(char, fontPx, scale, step = 1, maxPts = MAX_PARTICLES_PER
   const w = Math.ceil(fontPx * 1.5) + pad * 2;
   const h = Math.ceil(fontPx * 1.8) + pad * 2;
 
-  const canvas = document.createElement('canvas');
+  const canvas = tt.createCanvas();
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -175,7 +175,7 @@ export function buildTextParticles(text, opts = {}) {
     .filter(Boolean);
 
   const group = new THREE.Group();
-  const measure = document.createElement('canvas').getContext('2d');
+  const measure = tt.createCanvas().getContext('2d');
   const cells = [];
   const rawChars = [];
 

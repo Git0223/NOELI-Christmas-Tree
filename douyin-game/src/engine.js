@@ -20,12 +20,25 @@ function createEngine(hud) {
   let composer = null;
   let bloom = null;
   let canPost = false;
+  // 真机默认关闭后处理：部分机型 half-float 渲染目标不完整会整屏黑
+  const ENABLE_POST = !SCREEN.isRealDevice;
   try {
-    canPost = renderer.capabilities.isWebGL2
-      ? renderer.extensions.has('EXT_color_buffer_float')
-      : renderer.extensions.has('EXT_color_buffer_half_float');
+    canPost =
+      ENABLE_POST &&
+      (renderer.capabilities.isWebGL2
+        ? renderer.extensions.has('EXT_color_buffer_float')
+        : renderer.extensions.has('EXT_color_buffer_half_float'));
   } catch (e) {
     canPost = false;
+  }
+
+  try {
+    const gl = renderer.getContext();
+    console.log(
+      `[gl] version=${gl.getParameter(gl.VERSION)} webgl2=${renderer.capabilities.isWebGL2} post=${canPost}`
+    );
+  } catch (e) {
+    /* ignore */
   }
 
   if (canPost) {
@@ -78,7 +91,7 @@ function createEngine(hud) {
 
   function radialTexture(inner, mid, outer) {
     const size = 256;
-    const c = document.createElement('canvas');
+    const c = tt.createCanvas();
     c.width = c.height = size;
     const ctx = c.getContext('2d');
     const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
@@ -948,7 +961,9 @@ function createEngine(hud) {
   let stopped = false;
   let rafId = 0;
   const raf =
-    globalThis.requestAnimationFrame || ((cb) => setTimeout(() => cb(Date.now()), 16));
+    typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame
+      : (cb) => setTimeout(() => cb(Date.now()), 16);
 
   function resize() {
     const w = SCREEN.width;
@@ -1134,17 +1149,89 @@ function createEngine(hud) {
       setPhase('pull', '聚合完成 · 拉近');
     }
 
-    if (composer) composer.render();
-    else renderer.render(scene, camera);
+    renderScene();
+  }
 
-    hud.tick();
-    if (hud.dirty) {
-      hudTexture.needsUpdate = true;
-      hud.clearDirty();
+  let renderErrorLogged = false;
+  let firstFrameChecked = false;
+
+  function reportRenderError(err) {
+    if (renderErrorLogged) return;
+    renderErrorLogged = true;
+    console.error('[render] failed', err);
+    setStatus('渲染异常 · 已尝试降级', 'warn');
+    try {
+      tt.showModal({
+        title: '渲染异常',
+        content: String((err && (err.message || err)) || 'unknown').slice(0, 180),
+        showCancel: false,
+      });
+    } catch (e) {
+      /* ignore */
     }
-    renderer.autoClear = false;
-    renderer.render(hudScene, hudCamera);
-    renderer.autoClear = true;
+  }
+
+  function renderHud() {
+    try {
+      hud.tick();
+      if (hud.dirty) {
+        hudTexture.needsUpdate = true;
+        hud.clearDirty();
+      }
+      renderer.autoClear = false;
+      renderer.render(hudScene, hudCamera);
+      renderer.autoClear = true;
+    } catch (err) {
+      reportRenderError(err);
+    }
+  }
+
+  function renderScene() {
+    if (composer) {
+      try {
+        composer.render();
+      } catch (err) {
+        reportRenderError(err);
+        // 后处理失败时立刻降级，下一帧直接渲染
+        composer = null;
+        bloom = null;
+      }
+    }
+    if (!composer) {
+      try {
+        renderer.render(scene, camera);
+      } catch (err) {
+        reportRenderError(err);
+      }
+    }
+    renderHud();
+
+    if (!firstFrameChecked) {
+      firstFrameChecked = true;
+      try {
+        const gl = renderer.getContext();
+        const glErr = gl.getError();
+        if (glErr) console.warn('[gl] error after first frame:', glErr);
+
+        const px = new Uint8Array(4);
+        gl.readPixels(
+          Math.floor(gl.drawingBufferWidth / 2),
+          Math.floor(gl.drawingBufferHeight / 2),
+          1,
+          1,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          px
+        );
+        console.log(`[frame] center pixel rgba=${px[0]},${px[1]},${px[2]},${px[3]}`);
+        if (px[0] + px[1] + px[2] === 0) {
+          console.warn('[frame] 首帧中心像素为纯黑，渲染链路可能未生效');
+          setStatus('首帧无输出 · 请查看控制台', 'warn');
+        }
+      } catch (e) {
+        console.warn('[frame] readPixels failed', e);
+      }
+    }
   }
 
   canvas.addEventListener('webglcontextlost', (e) => {
@@ -1157,7 +1244,13 @@ function createEngine(hud) {
 
   function loop() {
     if (stopped) return;
-    animate();
+    try {
+      animate();
+    } catch (err) {
+      // 场景逻辑出错也不能让 HUD 停摆，否则真机上就是整屏黑
+      reportRenderError(err);
+      renderHud();
+    }
     rafId = raf(loop);
   }
   rafId = raf(loop);

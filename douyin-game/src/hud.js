@@ -166,6 +166,11 @@ export function createHud({ width, height, pixelRatio = 2, safeArea }) {
     ctx.font = '400 11px "PingFang SC", "Noto Sans CJK SC", sans-serif';
     ctx.fillText('摄像头画面仅在本机处理 · 不会上传至任何服务器', width / 2, by + bh + 30);
     ctx.fillText('不授权摄像头也可以触屏观赏', width / 2, by + bh + 50);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(196, 214, 208, 0.3)';
+    ctx.font = '400 9px "PingFang SC", sans-serif';
+    ctx.fillText('BUILD 1.1', width - 16, height - 14);
   }
 
   function drawInGame() {

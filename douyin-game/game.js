@@ -1,5 +1,17 @@
 (() => {
   // src/env.js
+  function getGlobal() {
+    if (typeof globalThis !== "undefined") return globalThis;
+    if (typeof self !== "undefined") return self;
+    if (typeof window !== "undefined") return window;
+    if (typeof global !== "undefined") return global;
+    try {
+      return Function("return this")();
+    } catch (e) {
+      return {};
+    }
+  }
+  var G = getGlobal();
   var info = (() => {
     try {
       return tt.getSystemInfoSync();
@@ -8,23 +20,29 @@
         windowWidth: 375,
         windowHeight: 667,
         pixelRatio: 2,
-        safeArea: null
+        safeArea: null,
+        platform: ""
       };
     }
   })();
-  var width = info.windowWidth || 375;
-  var height = info.windowHeight || 667;
+  var rawWidth = info.windowWidth || info.screenWidth || 375;
+  var rawHeight = info.windowHeight || info.screenHeight || 667;
+  var width = rawWidth > 50 ? rawWidth : 375;
+  var height = rawHeight > 50 ? rawHeight : 667;
   var pixelRatio = Math.min(info.pixelRatio || 2, 1.75);
+  var platform = String(info.platform || "").toLowerCase();
+  var isRealDevice = platform === "android" || platform === "ios";
   var canvas = tt.createCanvas();
+  try {
+    canvas.width = Math.round(width * pixelRatio);
+    canvas.height = Math.round(height * pixelRatio);
+  } catch (e) {
+  }
   try {
     const rawGetContext = canvas.getContext.bind(canvas);
     canvas.getContext = function getContext(type, attributes) {
-      try {
-        return rawGetContext(type, attributes);
-      } catch (err) {
-        if (type === "webgl2") return rawGetContext("webgl", attributes);
-        throw err;
-      }
+      if (type === "webgl2") return null;
+      return rawGetContext(type, attributes);
     };
   } catch (e) {
   }
@@ -33,15 +51,17 @@
     width,
     height,
     pixelRatio,
+    platform,
+    isRealDevice,
     isMobile: true,
     safeArea: info.safeArea || { top: 0, left: 0, right: width, bottom: height }
   };
-  if (typeof globalThis.window === "undefined") globalThis.window = globalThis;
-  if (typeof globalThis.self === "undefined") globalThis.self = globalThis;
-  globalThis.devicePixelRatio = pixelRatio;
-  globalThis.innerWidth = width;
-  globalThis.innerHeight = height;
-  globalThis.canvas = canvas;
+  if (typeof G.window === "undefined") G.window = G;
+  if (typeof G.self === "undefined") G.self = G;
+  G.devicePixelRatio = pixelRatio;
+  G.innerWidth = width;
+  G.innerHeight = height;
+  G.canvas = canvas;
   function stubElement(tag) {
     return {
       tagName: String(tag || "div").toUpperCase(),
@@ -62,65 +82,68 @@
       }
     };
   }
-  if (typeof globalThis.document === "undefined") {
-    globalThis.document = {
-      createElement(tag) {
-        if (tag === "canvas") return tt.createCanvas();
-        return stubElement(tag);
+  var doc = G.document || {};
+  if (typeof doc.createElement !== "function") {
+    doc.createElement = (tag) => tag === "canvas" ? tt.createCanvas() : stubElement(tag);
+  }
+  if (typeof doc.createElementNS !== "function") {
+    doc.createElementNS = (_ns, tag) => tag === "canvas" ? tt.createCanvas() : stubElement(tag);
+  }
+  if (typeof doc.addEventListener !== "function") doc.addEventListener = () => {
+  };
+  if (typeof doc.removeEventListener !== "function") doc.removeEventListener = () => {
+  };
+  if (!doc.body) {
+    doc.body = {
+      appendChild() {
       },
-      createElementNS(_ns, tag) {
-        if (tag === "canvas") return tt.createCanvas();
-        return stubElement(tag);
+      removeChild() {
       },
-      addEventListener() {
-      },
-      removeEventListener() {
-      },
-      body: {
-        appendChild() {
-        },
-        removeChild() {
-        },
-        classList: {
-          add() {
-          },
-          remove() {
-          },
-          toggle() {
-          },
-          contains() {
-            return false;
-          }
-        }
-      },
-      documentElement: { style: {} },
-      fonts: {
+      classList: {
         add() {
         },
-        ready: Promise.resolve(),
-        load() {
-          return Promise.resolve([]);
+        remove() {
+        },
+        toggle() {
+        },
+        contains() {
+          return false;
         }
       }
     };
   }
-  if (typeof globalThis.navigator === "undefined") {
-    globalThis.navigator = { userAgent: "douyin-mini-game" };
+  if (!doc.documentElement) doc.documentElement = { style: {} };
+  if (!doc.fonts) {
+    doc.fonts = {
+      add() {
+      },
+      ready: Promise.resolve(),
+      load() {
+        return Promise.resolve([]);
+      }
+    };
+  }
+  G.document = doc;
+  if (typeof G.navigator === "undefined") {
+    G.navigator = { userAgent: "douyin-mini-game" };
   }
   if (!canvas.addEventListener) canvas.addEventListener = () => {
   };
   if (!canvas.removeEventListener) canvas.removeEventListener = () => {
   };
   if (!canvas.style) canvas.style = {};
-  if (typeof globalThis.performance === "undefined") {
-    globalThis.performance = { now: () => Date.now() };
+  if (typeof G.performance === "undefined") {
+    G.performance = { now: () => Date.now() };
   }
-  if (typeof globalThis.requestAnimationFrame === "undefined") {
-    globalThis.requestAnimationFrame = (cb) => setTimeout(() => cb(Date.now()), 16);
+  if (typeof G.requestAnimationFrame === "undefined") {
+    G.requestAnimationFrame = (cb) => setTimeout(() => cb(Date.now()), 16);
   }
-  if (typeof globalThis.cancelAnimationFrame === "undefined") {
-    globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
+  if (typeof G.cancelAnimationFrame === "undefined") {
+    G.cancelAnimationFrame = (id) => clearTimeout(id);
   }
+  console.log(
+    `[noeli] screen=${width}x${height}@${pixelRatio} platform=${platform || "unknown"} realDevice=${isRealDevice}`
+  );
 
   // node_modules/three/build/three.module.js
   var REVISION = "160";
@@ -19784,7 +19807,7 @@
       for (const candidate of candidates) {
         try {
           const family = tt.loadFont(candidate);
-          if (family) {
+          if (typeof family === "string" && family) {
             FONT_FAMILIES[key].push(family);
             break;
           }
@@ -19827,7 +19850,7 @@
     const pad = Math.ceil(fontPx * 0.26);
     const w = Math.ceil(fontPx * 1.5) + pad * 2;
     const h = Math.ceil(fontPx * 1.8) + pad * 2;
-    const canvas3 = document.createElement("canvas");
+    const canvas3 = tt.createCanvas();
     canvas3.width = w;
     canvas3.height = h;
     const ctx = canvas3.getContext("2d", { willReadFrequently: true });
@@ -19893,7 +19916,7 @@
     } = opts;
     const lines = String(text || "").split("\n").map((l) => l.trim()).filter(Boolean);
     const group = new Group();
-    const measure = document.createElement("canvas").getContext("2d");
+    const measure = tt.createCanvas().getContext("2d");
     const cells = [];
     const rawChars = [];
     const layouts = lines.map((line) => {
@@ -20556,6 +20579,10 @@
       ctx.font = '400 11px "PingFang SC", "Noto Sans CJK SC", sans-serif';
       ctx.fillText("\u6444\u50CF\u5934\u753B\u9762\u4EC5\u5728\u672C\u673A\u5904\u7406 \xB7 \u4E0D\u4F1A\u4E0A\u4F20\u81F3\u4EFB\u4F55\u670D\u52A1\u5668", width2 / 2, by + bh + 30);
       ctx.fillText("\u4E0D\u6388\u6743\u6444\u50CF\u5934\u4E5F\u53EF\u4EE5\u89E6\u5C4F\u89C2\u8D4F", width2 / 2, by + bh + 50);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "rgba(196, 214, 208, 0.3)";
+      ctx.font = '400 9px "PingFang SC", sans-serif';
+      ctx.fillText("BUILD 1.1", width2 - 16, height2 - 14);
     }
     function drawInGame() {
       ctx.clearRect(0, 0, width2, height2);
@@ -20672,6 +20699,19 @@
   }
 
   // src/main.js
+  try {
+    if (typeof tt.onError === "function") {
+      tt.onError((res) => {
+        console.error("[global error]", res && (res.message || res));
+      });
+    }
+    if (typeof tt.onUnhandledRejection === "function") {
+      tt.onUnhandledRejection((res) => {
+        console.error("[unhandled rejection]", res && (res.reason || res));
+      });
+    }
+  } catch (e) {
+  }
   var IS_MOBILE = true;
   var DPR = SCREEN.pixelRatio;
   var TREE = { height: 32, radius: 11.6 };
@@ -20956,10 +20996,18 @@
     let composer = null;
     let bloom = null;
     let canPost = false;
+    const ENABLE_POST = !SCREEN.isRealDevice;
     try {
-      canPost = renderer.capabilities.isWebGL2 ? renderer.extensions.has("EXT_color_buffer_float") : renderer.extensions.has("EXT_color_buffer_half_float");
+      canPost = ENABLE_POST && (renderer.capabilities.isWebGL2 ? renderer.extensions.has("EXT_color_buffer_float") : renderer.extensions.has("EXT_color_buffer_half_float"));
     } catch (e) {
       canPost = false;
+    }
+    try {
+      const gl = renderer.getContext();
+      console.log(
+        `[gl] version=${gl.getParameter(gl.VERSION)} webgl2=${renderer.capabilities.isWebGL2} post=${canPost}`
+      );
+    } catch (e) {
     }
     if (canPost) {
       try {
@@ -21004,7 +21052,7 @@
     scene.add(treeGroup);
     function radialTexture(inner, mid, outer) {
       const size = 256;
-      const c = document.createElement("canvas");
+      const c = tt.createCanvas();
       c.width = c.height = size;
       const ctx = c.getContext("2d");
       const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
@@ -21796,7 +21844,7 @@
     let treeAlive = 0;
     let stopped = false;
     let rafId = 0;
-    const raf = globalThis.requestAnimationFrame || ((cb) => setTimeout(() => cb(Date.now()), 16));
+    const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (cb) => setTimeout(() => cb(Date.now()), 16);
     function resize() {
       const w = SCREEN.width;
       const h = SCREEN.height;
@@ -21936,16 +21984,81 @@
         pendingText = false;
         setPhase("pull", "\u805A\u5408\u5B8C\u6210 \xB7 \u62C9\u8FD1");
       }
-      if (composer) composer.render();
-      else renderer.render(scene, camera);
-      hud2.tick();
-      if (hud2.dirty) {
-        hudTexture.needsUpdate = true;
-        hud2.clearDirty();
+      renderScene();
+    }
+    let renderErrorLogged = false;
+    let firstFrameChecked = false;
+    function reportRenderError(err) {
+      if (renderErrorLogged) return;
+      renderErrorLogged = true;
+      console.error("[render] failed", err);
+      setStatus("\u6E32\u67D3\u5F02\u5E38 \xB7 \u5DF2\u5C1D\u8BD5\u964D\u7EA7", "warn");
+      try {
+        tt.showModal({
+          title: "\u6E32\u67D3\u5F02\u5E38",
+          content: String(err && (err.message || err) || "unknown").slice(0, 180),
+          showCancel: false
+        });
+      } catch (e) {
       }
-      renderer.autoClear = false;
-      renderer.render(hudScene, hudCamera);
-      renderer.autoClear = true;
+    }
+    function renderHud() {
+      try {
+        hud2.tick();
+        if (hud2.dirty) {
+          hudTexture.needsUpdate = true;
+          hud2.clearDirty();
+        }
+        renderer.autoClear = false;
+        renderer.render(hudScene, hudCamera);
+        renderer.autoClear = true;
+      } catch (err) {
+        reportRenderError(err);
+      }
+    }
+    function renderScene() {
+      if (composer) {
+        try {
+          composer.render();
+        } catch (err) {
+          reportRenderError(err);
+          composer = null;
+          bloom = null;
+        }
+      }
+      if (!composer) {
+        try {
+          renderer.render(scene, camera);
+        } catch (err) {
+          reportRenderError(err);
+        }
+      }
+      renderHud();
+      if (!firstFrameChecked) {
+        firstFrameChecked = true;
+        try {
+          const gl = renderer.getContext();
+          const glErr = gl.getError();
+          if (glErr) console.warn("[gl] error after first frame:", glErr);
+          const px = new Uint8Array(4);
+          gl.readPixels(
+            Math.floor(gl.drawingBufferWidth / 2),
+            Math.floor(gl.drawingBufferHeight / 2),
+            1,
+            1,
+            gl.RGBA,
+            gl.UNSIGNED_BYTE,
+            px
+          );
+          console.log(`[frame] center pixel rgba=${px[0]},${px[1]},${px[2]},${px[3]}`);
+          if (px[0] + px[1] + px[2] === 0) {
+            console.warn("[frame] \u9996\u5E27\u4E2D\u5FC3\u50CF\u7D20\u4E3A\u7EAF\u9ED1\uFF0C\u6E32\u67D3\u94FE\u8DEF\u53EF\u80FD\u672A\u751F\u6548");
+            setStatus("\u9996\u5E27\u65E0\u8F93\u51FA \xB7 \u8BF7\u67E5\u770B\u63A7\u5236\u53F0", "warn");
+          }
+        } catch (e) {
+          console.warn("[frame] readPixels failed", e);
+        }
+      }
     }
     canvas2.addEventListener("webglcontextlost", (e) => {
       e.preventDefault();
@@ -21956,7 +22069,12 @@
     });
     function loop() {
       if (stopped) return;
-      animate();
+      try {
+        animate();
+      } catch (err) {
+        reportRenderError(err);
+        renderHud();
+      }
       rafId = raf(loop);
     }
     rafId = raf(loop);
@@ -21966,7 +22084,15 @@
     engine = createEngine(hud);
     setStatus("\u70B9\u51FB\u8FDB\u5165 \xB7 \u5F00\u542F\u624B\u52BF", "idle");
   } catch (err) {
-    console.warn("WebGL unavailable", err);
+    console.error("[boot] WebGL init failed", err);
     hud.setState({ status: "\u5F53\u524D\u8BBE\u5907\u672A\u542F\u7528 WebGL", tone: "warn" });
+    try {
+      tt.showModal({
+        title: "\u542F\u52A8\u5931\u8D25",
+        content: String(err && (err.message || err) || "unknown error").slice(0, 180),
+        showCancel: false
+      });
+    } catch (e) {
+    }
   }
 })();
