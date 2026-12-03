@@ -1,0 +1,8 @@
+{
+  "deviceOrientation": "portrait",
+  "showStatusBar": false,
+  "menuButtonStyle": "dark",
+  "networkTimeout": {
+    "request": 10000
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "appid": "tt0000000000000000",
+  "projectname": "noeli-particle-tree",
+  "setting": {
+    "es6": false,
+    "urlCheck": false,
+    "autoCompile": true,
+    "minified": false
+  },
+  "packOptions": {
+    "ignore": [
+      { "type": "folder", "value": "src" },
+      { "type": "folder", "value": "node_modules" },
+      { "type": "file", "value": "build.mjs" },
+      { "type": "file", "value": "package.json" },
+      { "type": "file", "value": "package-lock.json" },
+      { "type": "file", "value": "README.md" }
+    ]
+  }
+}
